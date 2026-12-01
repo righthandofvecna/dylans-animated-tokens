@@ -602,7 +602,7 @@ export function register() {
         }
 
         const newTexture = this.#getTexture();
-        if (this.mesh.texture != newTexture) {
+        if (this.mesh && this.mesh.texture != newTexture) {
           this.mesh.texture = newTexture;
           this.renderFlags.set({
             refreshMesh: true,
