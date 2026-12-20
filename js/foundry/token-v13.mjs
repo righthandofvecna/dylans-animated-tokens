@@ -681,32 +681,6 @@ export function NonPrivateTokenMixin(TokenClass) {
   /* -------------------------------------------- */
 
   /**
-   * Draw the targeting arrows around this token.
-   * @param {ReticuleOptions} [reticule]  Additional parameters to configure how the targeting reticule is drawn.
-   * @protected
-   */
-  _drawTargetArrows({margin: m=0, alpha=1, size, color, border: {width=2, color: lineColor=0}={}}={}) {
-    size ??= CONFIG.Canvas.targeting.size;
-    this.targetArrows.clear();
-
-    // We don't show the target arrows for a secret token disposition, non-GM users or for other users.
-    if ( !this.targeted.size || !this.targeted.has(game.user) ) return;
-
-    const l = size * 100 * canvas.dimensions.uiScale; // Side length.
-    const {h, w} = this;
-    const lineStyle = {color: lineColor, alpha, width, cap: PIXI.LINE_CAP.ROUND, join: PIXI.LINE_JOIN.BEVEL};
-    color ??= this._PRIVATE_getBorderColor();
-    m *= l * -1;
-    this.targetArrows.beginFill(color, alpha).lineStyle(lineStyle)
-      .drawPolygon([-m, -m, -m-l, -m, -m, -m-l]) // Top left
-      .drawPolygon([w+m, -m, w+m+l, -m, w+m, -m-l]) // Top right
-      .drawPolygon([-m, h+m, -m-l, h+m, -m, h+m+l]) // Bottom left
-      .drawPolygon([w+m, h+m, w+m+l, h+m, w+m, h+m+l]); // Bottom right
-  };
-
-  /* -------------------------------------------- */
-
-  /**
    * Draw the token's nameplate as a text object
    * @returns {PreciseText}    The Text object for the Token nameplate
    */

@@ -154,6 +154,14 @@ def generate_token_class():
     token_members = get_members(token_class)
     transformed_members = transform_members(token_members, "Token", "NonPrivateToken")
 
+    excluded_prefixes = (
+        "_drawTargetArrows(",
+    )
+    def is_excluded(member):
+        without_comments = re.sub(r'(\/\/.*)|(\/\*[\s\S]*?\*\/)', '', member, flags=re.MULTILINE).lstrip()
+        return any(without_comments.startswith(prefix) for prefix in excluded_prefixes)
+    transformed_members = [m for m in transformed_members if not is_excluded(m)]
+
     # do a couple of other misc changes
     def replace_in_members(old, new):
         for i, member in enumerate(transformed_members):

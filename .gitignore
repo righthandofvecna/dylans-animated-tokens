@@ -3,4 +3,5 @@ local.json
 dylans-animated-tokens.lock
 dylans-animated-tokens.js
 module.zip
+__pycache__/
 .directory

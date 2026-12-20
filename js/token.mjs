@@ -15,7 +15,8 @@ import { NonPrivateTokenMixin } from "./foundry/token.mjs";
  */
 async function OnUpdateToken(token, changes, metadata, user) {
   // Check if any spritesheet-related properties changed
-  const needsRedraw = changes?.texture?.src ||
+  const isSpritesheet = token?.getFlag(MODULENAME, "spritesheet");
+  const needsRedraw = (isSpritesheet && changes?.texture?.src) ||
                       changes?.flags?.[MODULENAME]?.sheetstyle ||
                       changes?.flags?.[MODULENAME]?.animationframes ||
                       changes?.flags?.[MODULENAME]?.spritesheet !== undefined ||
@@ -415,6 +416,8 @@ export function register() {
        * @returns {Promise<void>}                   A promise which resolves once the animation has finished or stopped
        */
       _PRIVATE_animate(to, options, chained) {
+        if (!this.isSpritesheet) return super._PRIVATE_animate(to, options, chained);
+
         // Check if this is a movement animation (not just an idle frame animation)
         const isMovement = (to.x !== undefined) || (to.y !== undefined) || (to.rotation !== undefined && to.frame === undefined);
         
@@ -499,7 +502,8 @@ export function register() {
         return super._PRIVATE_createAnimationMovementPath(origin, passedWaypoints);
       }
 
-      _getAnimationRotationSpeed() {
+      _getAnimationRotationSpeed(options) {
+        if (!this.isSpritesheet) return super._getAnimationRotationSpeed(options);
         return Number.POSITIVE_INFINITY; // don't animate rotation
       }
 
@@ -508,7 +512,7 @@ export function register() {
       }
 
       startIdleAnimation() {
-        if (this.destroyed) return;
+        if (!this.isSpritesheet || this.destroyed) return;
         this.#idle = true;
         const fia = this.#getTextureList()?.length ?? 0;
         if (fia <= 1) return;
