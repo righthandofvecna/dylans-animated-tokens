@@ -10,6 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: read
 
     steps:
       - name: Checkout
@@ -33,6 +34,13 @@ jobs:
           npx esbuild js/main.mjs --bundle --minify --outfile=dylans-animated-tokens.js
           zip module.zip -r lang templates img dylans-animated-tokens.js module.json
 
+      - name: Get merged PR description
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PR_BODY=$(gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/pulls" --jq '.[0].body // ""')
+          printf '%s' "$PR_BODY" > "${RUNNER_TEMP}/release_notes.md"
+
       - name: Create Version Release
         id: create_version_release
         uses: ncipollo/release-action@v1
@@ -44,3 +52,72 @@ jobs:
             token: ${{ secrets.GITHUB_TOKEN }}
             artifacts: "./module.json,./module.zip"
             tag: v${{ steps.version.outputs.version }}
+            bodyFile: ${{ runner.temp }}/release_notes.md
+
+      - name: Publish release to Foundry VTT
+        env:
+          FOUNDRY_RELEASE_TOKEN: ${{ secrets.FOUNDRY_RELEASE_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          PAYLOAD=$(jq -n \
+            --arg id "$(jq -r '.id' module.json)" \
+            --arg version "$VERSION" \
+            --arg manifest "https://github.com/${{ github.repository }}/releases/download/v${VERSION}/module.json" \
+            --arg notes "https://github.com/${{ github.repository }}/releases/tag/v${VERSION}" \
+            --argjson compatibility "$(jq '.compatibility' module.json)" \
+            '{
+              id: $id,
+              release: {
+                version: $version,
+                manifest: $manifest,
+                notes: $notes,
+                compatibility: $compatibility
+              }
+            }')
+
+          RESPONSE=$(curl -sS -w "\n%{http_code}" -X POST \
+            "https://foundryvtt.com/_api/packages/release_version/" \
+            -H "Content-Type: application/json" \
+            -H "Authorization: ${FOUNDRY_RELEASE_TOKEN}" \
+            -d "$PAYLOAD")
+
+          HTTP_CODE=$(echo "$RESPONSE" | tail -n1)
+          BODY=$(echo "$RESPONSE" | sed '$d')
+          echo "HTTP $HTTP_CODE: $BODY"
+          test "$HTTP_CODE" -ge 200 -a "$HTTP_CODE" -lt 300
+
+      - name: Post release notification to Discord
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          VERSION: ${{ steps.version.outputs.version }}
+          MENTION: "<@&1451799291348910151>"
+        run: |
+          if [ -z "$DISCORD_WEBHOOK_URL" ]; then
+            echo "DISCORD_WEBHOOK_URL secret is not set; skipping Discord notification."
+            exit 0
+          fi
+
+          MODULE_NAME=$(jq -r '.id' module.json)
+          RELEASE_DESCRIPTION=$(cat "${RUNNER_TEMP}/release_notes.md")
+
+          if [ -n "$RELEASE_DESCRIPTION" ]; then
+            CONTENT=$(printf 'Released `%s` of `%s`!\n%s\n\n%s' "$VERSION" "$MODULE_NAME" "$RELEASE_DESCRIPTION" "$MENTION")
+          else
+            CONTENT=$(printf 'Released `%s` of `%s`!\n\n%s' "$VERSION" "$MODULE_NAME" "$MENTION")
+          fi
+
+          if [ "${#CONTENT}" -gt 2000 ]; then
+            CONTENT="${CONTENT:0:1997}..."
+          fi
+
+          PAYLOAD=$(jq -n --arg content "$CONTENT" '{content: $content}')
+
+          RESPONSE=$(curl -sS -w "\n%{http_code}" -X POST \
+            "$DISCORD_WEBHOOK_URL" \
+            -H "Content-Type: application/json" \
+            -d "$PAYLOAD")
+
+          HTTP_CODE=$(echo "$RESPONSE" | tail -n1)
+          BODY=$(echo "$RESPONSE" | sed '$d')
+          echo "HTTP $HTTP_CODE: $BODY"
+          test "$HTTP_CODE" -ge 200 -a "$HTTP_CODE" -lt 300
